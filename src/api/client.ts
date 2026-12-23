@@ -12,6 +12,7 @@ export class ApiClientError extends Error {
   code: string;
   details?: ApiErrorDetail[];
   retryAfterSeconds?: number;
+  data?: unknown;
 
   constructor(params: {
     message: string;
@@ -19,6 +20,7 @@ export class ApiClientError extends Error {
     code: string;
     details?: ApiErrorDetail[];
     retryAfterSeconds?: number;
+    data?: unknown;
   }) {
     super(params.message);
     this.name = 'ApiClientError';
@@ -26,6 +28,7 @@ export class ApiClientError extends Error {
     this.code = params.code;
     this.details = params.details;
     this.retryAfterSeconds = params.retryAfterSeconds;
+    this.data = params.data;
   }
 }
 
@@ -205,6 +208,7 @@ async function performRequest<T>(
       code: errorCode,
       details: errorObj?.details,
       retryAfterSeconds: Number.isFinite(retryAfterSeconds) ? retryAfterSeconds : undefined,
+      data: rawJson && !rawJson.success ? rawJson.data : undefined,
     });
   }
 

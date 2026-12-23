@@ -27,6 +27,7 @@ export const Colors = {
     dangerTint: '#FEF2F2',
     success: '#0B8F6F',
     successTint: '#E6F7F2',
+    overlayBackdrop: 'rgba(15, 23, 42, 0.5)',
   },
   dark: {
     text: '#F3F6FC',
@@ -52,6 +53,7 @@ export const Colors = {
     dangerTint: '#311B20',
     success: '#22D3A6',
     successTint: '#122E2B',
+    overlayBackdrop: 'rgba(2, 6, 23, 0.68)',
   },
 } as const;
 

@@ -1,38 +1,86 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppIcon } from '@/components/app-icon';
-import { Button } from '@/components/button';
+import { exploreApi } from '@/api/catalog';
+import { ApiClientError } from '@/api/client';
+import type { ExplorationPillar, ExploreHomeData } from '@/api/types';
+import { AppIcon, type AppIconName } from '@/components/app-icon';
+import { ExploreHubSkeleton } from '@/components/skeleton';
+import { ErrorState } from '@/components/state-view';
 import { ThemedText } from '@/components/themed-text';
-import { MaxContentWidth, Radius, Shadows, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/context/auth-context';
 import { useTheme } from '@/hooks/use-theme';
+
+function getPillarVisual(code: string): { icon: AppIconName; tone: 'primary' | 'accent' } {
+  if (code === 'CAREER_OPTIONS') {
+    return { icon: 'briefcase', tone: 'accent' };
+  }
+  if (code === 'PERSONAL_ROADMAP') {
+    return { icon: 'map', tone: 'primary' };
+  }
+  return { icon: 'student', tone: 'primary' };
+}
+
+function navigateToPillar(pillar: ExplorationPillar) {
+  if (process.env.EXPO_OS !== 'web') {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  }
+  if (pillar.code === 'HIGHER_EDUCATION') {
+    router.push('/(app)/higher-education');
+    return;
+  }
+  if (pillar.code === 'CAREER_OPTIONS') {
+    router.push('/(app)/careers');
+    return;
+  }
+  if (pillar.code === 'PERSONAL_ROADMAP') {
+    if (pillar.isLocked) {
+      router.push('/(app)/(tabs)/upgrade');
+    } else {
+      router.push('/(app)/roadmap');
+    }
+    return;
+  }
+  router.push('/(app)/higher-education');
+}
 
 export function HomeScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const { user, profile, logout } = useAuth();
-  const [signingOut, setSigningOut] = useState(false);
+  const { profile } = useAuth();
 
-  const handleLogout = async () => {
-    if (signingOut) return;
-    setSigningOut(true);
+  const [homeData, setHomeData] = useState<ExploreHomeData | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadHub = useCallback(async () => {
+    setError(null);
     try {
-      await logout();
-      router.replace('/(auth)/login');
+      const hub = await exploreApi.getHome();
+      setHomeData(hub);
+    } catch (err) {
+      setError(
+        err instanceof ApiClientError ? err.message : 'Could not load exploration options.'
+      );
     } finally {
-      setSigningOut(false);
+      setLoading(false);
     }
-  };
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHub();
+    }, [loadHub])
+  );
 
   const firstName = profile?.fullName?.split(' ')[0] ?? 'Student';
-  const metaParts = [
-    profile?.classLevel ? `Class ${profile.classLevel}` : null,
-    profile?.board ?? null,
-    profile?.age ? `Age ${profile.age}` : null,
-  ].filter(Boolean);
+  const subtitle = profile?.classLevel
+    ? `Choose what to explore after Class ${profile.classLevel}.`
+    : 'Choose where to begin.';
 
   return (
     <ScrollView
@@ -42,128 +90,72 @@ export function HomeScreen() {
         styles.scrollContent,
         {
           paddingTop: insets.top + Spacing.xl,
-          paddingBottom: Math.max(insets.bottom, Spacing.base) + Spacing.xl,
+          paddingBottom: Math.max(insets.bottom, Spacing.base) + Spacing.xxl,
         },
       ]}
       showsVerticalScrollIndicator={false}>
       <View style={styles.container}>
-        <View style={styles.headerRow}>
-          <View style={styles.greeting}>
-            <ThemedText variant="title">Hi, {firstName}</ThemedText>
-            {metaParts.length > 0 ? (
-              <ThemedText variant="subhead" themeColor="textSecondary">
-                {metaParts.join(' · ')}
-              </ThemedText>
-            ) : null}
-          </View>
-
-          <Button
-            title="Sign Out"
-            variant="ghost"
-            size="sm"
-            leftIcon="logout"
-            loading={signingOut}
-            onPress={handleLogout}
-          />
+        <View style={styles.header}>
+          <ThemedText variant="hero">Explore</ThemedText>
+          <ThemedText variant="body" themeColor="textSecondary">
+            Hi {firstName} — {subtitle}
+          </ThemedText>
         </View>
 
-        {profile ? (
-          <View
-            style={[
-              styles.panel,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-                boxShadow: Shadows.card,
-              },
-            ]}>
-            <View style={styles.panelRow}>
-              <AppIcon name="student" size={26} color={theme.primary} />
-              <View style={styles.panelBody}>
-                <ThemedText variant="headline">{profile.schoolName}</ThemedText>
-                <ThemedText variant="subhead" themeColor="textSecondary">
-                  {[profile.schoolCity, profile.schoolState].filter(Boolean).join(', ') ||
-                    'School profile verified'}
-                </ThemedText>
-              </View>
-            </View>
+        {loading && !homeData ? (
+          <ExploreHubSkeleton />
+        ) : error && !homeData ? (
+          <ErrorState
+            message={error}
+            onRetry={() => {
+              setLoading(true);
+              loadHub();
+            }}
+          />
+        ) : (
+          <View style={styles.optionList}>
+            {(homeData?.pillars ?? []).map((pillar) => {
+              const visual = getPillarVisual(pillar.code);
+              const iconBg = visual.tone === 'accent' ? theme.accentTint : theme.primaryTint;
+              const iconColor = visual.tone === 'accent' ? theme.accentText : theme.primary;
 
-            {profile.academicInterests.length > 0 ? (
-              <View style={[styles.sectionDivider, { borderTopColor: theme.border }]}>
-                <ThemedText variant="caption" themeColor="textSecondary">
-                  SUBJECTS
-                </ThemedText>
-                <View style={styles.chipsRow}>
-                  {profile.academicInterests.map((item) => (
-                    <View
-                      key={item}
-                      style={[styles.tagChip, { backgroundColor: theme.primaryTint }]}>
-                      <ThemedText variant="caption" style={{ color: theme.primary }}>
-                        {item}
+              return (
+                <Pressable
+                  key={pillar.code}
+                  accessibilityRole="button"
+                  accessibilityLabel={pillar.title}
+                  onPress={() => navigateToPillar(pillar)}
+                  style={({ pressed }) => [
+                    styles.optionCard,
+                    {
+                      backgroundColor: pressed ? theme.surfaceMuted : theme.surface,
+                      borderColor: theme.border,
+                    },
+                  ]}>
+                  <View style={[styles.iconBox, { backgroundColor: iconBg }]}>
+                    <AppIcon name={visual.icon} size={24} color={iconColor} />
+                  </View>
+
+                  <View style={styles.optionBody}>
+                    <View style={styles.optionTitleRow}>
+                      <ThemedText variant="headline" numberOfLines={1} style={styles.flexShrink}>
+                        {pillar.title}
                       </ThemedText>
+                      {pillar.isLocked ? (
+                        <AppIcon name="lock" size={15} color={theme.textMuted} />
+                      ) : null}
                     </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
+                    <ThemedText variant="subhead" themeColor="textSecondary">
+                      {pillar.subtitle}
+                    </ThemedText>
+                  </View>
 
-            {profile.careerInterests.length > 0 ? (
-              <View style={[styles.sectionDivider, { borderTopColor: theme.border }]}>
-                <ThemedText variant="caption" themeColor="textSecondary">
-                  CAREER EXPLORATION
-                </ThemedText>
-                <View style={styles.chipsRow}>
-                  {profile.careerInterests.map((item) => (
-                    <View
-                      key={item}
-                      style={[styles.tagChip, { backgroundColor: theme.accentTint }]}>
-                      <ThemedText variant="caption" style={{ color: theme.accentText }}>
-                        {item}
-                      </ThemedText>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            ) : null}
+                  <AppIcon name="chevron-right" size={18} color={theme.textMuted} />
+                </Pressable>
+              );
+            })}
           </View>
-        ) : null}
-
-        {user ? (
-          <View
-            style={[
-              styles.panel,
-              {
-                backgroundColor: theme.surface,
-                borderColor: theme.border,
-              },
-            ]}>
-            <ThemedText variant="subheadMedium">Signed-in account</ThemedText>
-            <View style={styles.accountRows}>
-              {user.phone ? (
-                <View style={styles.accountRow}>
-                  <AppIcon name="phone" size={16} color={theme.textSecondary} />
-                  <ThemedText selectable variant="subhead" themeColor="textSecondary">
-                    {user.phone}
-                  </ThemedText>
-                  {user.phoneVerified ? (
-                    <AppIcon name="verified" size={16} color={theme.success} />
-                  ) : null}
-                </View>
-              ) : null}
-              {user.email ? (
-                <View style={styles.accountRow}>
-                  <AppIcon name="email" size={16} color={theme.textSecondary} />
-                  <ThemedText selectable variant="subhead" themeColor="textSecondary">
-                    {user.email}
-                  </ThemedText>
-                  {user.emailVerified ? (
-                    <AppIcon name="verified" size={16} color={theme.success} />
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          </View>
-        ) : null}
+        )}
       </View>
     </ScrollView>
   );
@@ -181,55 +173,42 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     maxWidth: MaxContentWidth,
-    gap: Spacing.lg,
+    gap: Spacing.xl,
   },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: Spacing.md,
-  },
-  greeting: {
-    flex: 1,
+  header: {
     gap: Spacing.xs,
   },
-  panel: {
-    padding: Spacing.lg,
-    borderRadius: Radius.lg,
-    borderCurve: 'continuous',
-    borderWidth: 1,
-    gap: Spacing.base,
-  },
-  panelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  optionList: {
     gap: Spacing.md,
   },
-  panelBody: {
-    flex: 1,
-    gap: 2,
-  },
-  sectionDivider: {
-    paddingTop: Spacing.base,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: Spacing.sm,
-  },
-  chipsRow: {
+  optionCard: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
+    alignItems: 'center',
+    gap: Spacing.base,
+    padding: Spacing.lg,
+    minHeight: 88,
+    borderRadius: Radius.lg,
+    borderCurve: 'continuous',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  tagChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
-    borderRadius: Radius.full,
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  accountRows: {
-    gap: Spacing.sm,
+  optionBody: {
+    flex: 1,
+    gap: 4,
   },
-  accountRow: {
+  optionTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
+  },
+  flexShrink: {
+    flexShrink: 1,
   },
 });

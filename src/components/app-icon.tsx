@@ -20,7 +20,22 @@ export type AppIconName =
   | 'error'
   | 'close'
   | 'edit'
-  | 'book';
+  | 'book'
+  | 'lock'
+  | 'bookmark'
+  | 'bookmark-outline'
+  | 'search'
+  | 'filter'
+  | 'map'
+  | 'building'
+  | 'globe'
+  | 'briefcase'
+  | 'award'
+  | 'location'
+  | 'external-link'
+  | 'minus'
+  | 'trash'
+  | 'info';
 
 type AndroidIconName = React.ComponentProps<typeof SymbolView>['name'] extends infer N
   ? N extends { android?: infer A }
@@ -48,6 +63,21 @@ const ICON_MAP: Record<AppIconName, { ios: SFSymbol; android: AndroidIconName }>
   close: { ios: 'xmark', android: 'close' },
   edit: { ios: 'pencil', android: 'edit' },
   book: { ios: 'book.fill', android: 'auto_stories' },
+  lock: { ios: 'lock.fill', android: 'lock' },
+  bookmark: { ios: 'bookmark.fill', android: 'bookmark' },
+  'bookmark-outline': { ios: 'bookmark', android: 'bookmark_border' },
+  search: { ios: 'magnifyingglass', android: 'search' },
+  filter: { ios: 'line.3.horizontal.decrease.circle', android: 'filter_list' },
+  map: { ios: 'map.fill', android: 'map' },
+  building: { ios: 'building.2.fill', android: 'apartment' },
+  globe: { ios: 'globe', android: 'language' },
+  briefcase: { ios: 'briefcase.fill', android: 'work' },
+  award: { ios: 'rosette', android: 'workspace_premium' },
+  location: { ios: 'mappin.and.ellipse', android: 'location_on' },
+  'external-link': { ios: 'arrow.up.right.square', android: 'open_in_new' },
+  minus: { ios: 'minus', android: 'remove' },
+  trash: { ios: 'trash', android: 'delete' },
+  info: { ios: 'info.circle.fill', android: 'info' },
 };
 
 export function AppIcon({
